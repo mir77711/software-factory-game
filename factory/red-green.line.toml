@@ -116,7 +116,7 @@ when = { op = "eq", left = { type = "stage", path = "$.outputs.result" }, right 
 id = "cannot-reproduce"
 type = "conditional"
 from = "reproduce"
-to = "fail"
+to = "wait"
 when = { op = "eq", left = { type = "stage", path = "$.outputs.result" }, right = { type = "literal", value = "blocked" } }
 
 [[transitions]]
@@ -143,7 +143,7 @@ params = { bug_report = { type = "input", name = "bug_report" }, feedback = { ty
 id = "test-exhausted"
 type = "conditional"
 from = "gate-red"
-to = "fail"
+to = "wait"
 when = { op = "all", conditions = [
   { op = "eq", left = { type = "stage", path = "$.outputs.verdict" }, right = { type = "literal", value = "rejected" } },
   { op = "truthy", operand = { type = "transition", id = "retry-test", path = "$.iterations.exhausted" } },
@@ -180,7 +180,7 @@ params = { bug_report = { type = "input", name = "bug_report" }, test_file = { t
 id = "fix-exhausted"
 type = "conditional"
 from = "gate-green"
-to = "fail"
+to = "wait"
 when = { op = "all", conditions = [
   { op = "eq", left = { type = "stage", path = "$.outputs.verdict" }, right = { type = "literal", value = "rejected" } },
   { op = "truthy", operand = { type = "transition", id = "retry-fix", path = "$.iterations.exhausted" } },
@@ -192,3 +192,14 @@ type = "conditional"
 from = "publish"
 to = "done"
 when = { op = "eq", left = { type = "stage", path = "$.status" }, right = { type = "literal", value = "succeeded" } }
+
+# Exhausted or blocked work parks here. No path from wait skips a gate.
+[[transitions]]
+id = "resume-after-blocker"
+type = "agentic"
+from = "wait"
+instructions = { type = "literal", value = "Summarize which gate stopped the work and quote its feedback, then ask the user how to proceed. Never report the bug as fixed and never open a pull request from here." }
+options = [
+  { name = "restart", label = "Start again from the bug report", to = "reproduce", params = { bug_report = { type = "input", name = "bug_report" }, feedback = { type = "literal", value = "" } } },
+  { name = "finish", label = "Stop without a pull request", to = "done" },
+]
