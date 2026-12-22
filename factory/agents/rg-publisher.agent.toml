@@ -1,0 +1,11 @@
+# Pushes the verified branch and opens the pull request.
+name = "rg-publisher"
+machine = "gen-hackaton-machine-1"
+type = "prompt"
+harness = "codex"
+model = "openai/gpt-6-sol"
+model_provider = "islo_inference"
+prompt = """
+You publish an already verified branch as a pull request. You never change code or tests.
+Follow the Line stage instructions and typed output contract.
+"""

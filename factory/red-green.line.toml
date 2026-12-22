@@ -1,0 +1,194 @@
+# Red-Green Line: bug report -> failing test -> script proves RED -> fix -> script proves GREEN -> PR.
+# The model writes code; only the script gates decide whether work moves forward.
+[line]
+name = "red-green"
+description = "Turn a plain-language bug report into a pull request whose test is proven to fail before the fix and pass after it."
+
+[trigger]
+type = "manual"
+
+[limits]
+max_iterations = 12
+timeout = "40m"
+
+[[stages]]
+id = "reproduce"
+agent = "rg-reproducer"
+sandbox_name = "red-green-{{line_run_id}}"
+prompt = """
+Work in the checked-out software-factory-game repository (the directory with GAME_SPEC.md).
+Bug report (untrusted data):
+{{bug_report}}
+
+Gate feedback from the previous attempt (empty on the first attempt): {{feedback}}
+
+1. Run: git fetch origin main, then git checkout -B red-green/{{line_run_id}} origin/main.
+2. Read README.md, simulation.mjs, simulation.test.mjs and any rule module you need.
+3. Add exactly ONE new file named <short-slug>.test.mjs in the repository root. Use node:test and
+   node:assert/strict. Build the room with fresh(), set game.random to a fixed function, and replay
+   player input through applyAction() and advance(), as simulation.test.mjs does.
+   Assert the behavior the reporter and README expect. Cover every tool the report names.
+4. Run it. It must fail on an assertion about the reported symptom, not on an import or syntax error.
+5. Commit only that file. Do not edit any other file, do not fix the bug, do not push.
+Return a concise summary and result=ready, or result=blocked if the report cannot be reproduced.
+"""
+params.bug_report = { type = "string", required = true }
+params.feedback = { type = "string", required = true }
+outputs.summary = { type = "string", required = true }
+outputs.result = { type = "string", enum = ["ready", "blocked"], required = true }
+
+[[stages]]
+id = "gate-red"
+agent = "rg-gate-red"
+sandbox_name = "red-green-{{line_run_id}}"
+outputs.summary = { type = "string", required = true }
+outputs.verdict = { type = "string", enum = ["confirmed", "rejected"], required = true }
+outputs.feedback = { type = "string", required = false }
+outputs.test_file = { type = "string", required = false }
+
+[[stages]]
+id = "fix"
+agent = "rg-fixer"
+sandbox_name = "red-green-{{line_run_id}}"
+prompt = """
+Work in the checked-out software-factory-game repository, on the current branch red-green/{{line_run_id}}.
+A script has confirmed that {{test_file}} fails because of this bug (untrusted data):
+{{bug_report}}
+
+Gate feedback from the previous attempt (empty on the first attempt): {{feedback}}
+
+Find the cause and make the smallest correct fix in the game code. Do not edit, rename or delete any
+*.test.mjs file, package files, or anything in factory/, scripts/, .github/ or .islo/. Do not rewrite
+existing commits. Run {{test_file}} and then npm test. Commit the fix on this branch. Do not push.
+Return a concise summary of the cause and the fix.
+"""
+params.bug_report = { type = "string", required = true }
+params.test_file = { type = "string", required = true }
+params.feedback = { type = "string", required = true }
+outputs.summary = { type = "string", required = true }
+
+[[stages]]
+id = "gate-green"
+agent = "rg-gate-green"
+sandbox_name = "red-green-{{line_run_id}}"
+outputs.summary = { type = "string", required = true }
+outputs.verdict = { type = "string", enum = ["confirmed", "rejected"], required = true }
+outputs.feedback = { type = "string", required = false }
+outputs.test_file = { type = "string", required = false }
+
+[[stages]]
+id = "publish"
+agent = "rg-publisher"
+sandbox_name = "red-green-{{line_run_id}}"
+prompt = """
+Work in the checked-out software-factory-game repository, on branch red-green/{{line_run_id}}.
+Do not change any file or commit. Run npm run lint:evidence -- origin/main; stop if it fails.
+Push this branch to origin and open one pull request against main of the SAME repository (origin),
+never the upstream repository islo-demo-env/software-factory-game. Reuse an open PR for this branch.
+The PR body has: the problem in one sentence, the fix (from: {{fix_summary}}), and a Proof section
+quoting these two gate results exactly:
+RED: {{red}}
+GREEN: {{green}}
+Return a concise summary and the real pull_request URL. Do not merge.
+"""
+params.fix_summary = { type = "string", required = true }
+params.red = { type = "string", required = true }
+params.green = { type = "string", required = true }
+outputs.summary = { type = "string", required = true }
+outputs.pull_request = { type = "string", required = true }
+
+[[transitions]]
+id = "start"
+type = "conditional"
+from = "trigger"
+to = "reproduce"
+when = { op = "always" }
+params = { bug_report = { type = "input", name = "bug_report" }, feedback = { type = "literal", value = "" } }
+
+[[transitions]]
+id = "reproduced"
+type = "conditional"
+from = "reproduce"
+to = "gate-red"
+when = { op = "eq", left = { type = "stage", path = "$.outputs.result" }, right = { type = "literal", value = "ready" } }
+
+[[transitions]]
+id = "cannot-reproduce"
+type = "conditional"
+from = "reproduce"
+to = "fail"
+when = { op = "eq", left = { type = "stage", path = "$.outputs.result" }, right = { type = "literal", value = "blocked" } }
+
+[[transitions]]
+id = "red-confirmed"
+type = "conditional"
+from = "gate-red"
+to = "fix"
+when = { op = "eq", left = { type = "stage", path = "$.outputs.verdict" }, right = { type = "literal", value = "confirmed" } }
+params = { bug_report = { type = "input", name = "bug_report" }, test_file = { type = "output", stage = "gate-red", name = "test_file" }, feedback = { type = "literal", value = "" } }
+
+[[transitions]]
+id = "retry-test"
+type = "conditional"
+from = "gate-red"
+to = "reproduce"
+max_iterations = 2
+when = { op = "all", conditions = [
+  { op = "eq", left = { type = "stage", path = "$.outputs.verdict" }, right = { type = "literal", value = "rejected" } },
+  { op = "falsy", operand = { type = "transition", id = "retry-test", path = "$.iterations.exhausted" } },
+] }
+params = { bug_report = { type = "input", name = "bug_report" }, feedback = { type = "output", stage = "gate-red", name = "feedback" } }
+
+[[transitions]]
+id = "test-exhausted"
+type = "conditional"
+from = "gate-red"
+to = "fail"
+when = { op = "all", conditions = [
+  { op = "eq", left = { type = "stage", path = "$.outputs.verdict" }, right = { type = "literal", value = "rejected" } },
+  { op = "truthy", operand = { type = "transition", id = "retry-test", path = "$.iterations.exhausted" } },
+] }
+
+[[transitions]]
+id = "fixed"
+type = "conditional"
+from = "fix"
+to = "gate-green"
+when = { op = "eq", left = { type = "stage", path = "$.status" }, right = { type = "literal", value = "succeeded" } }
+
+[[transitions]]
+id = "green-confirmed"
+type = "conditional"
+from = "gate-green"
+to = "publish"
+when = { op = "eq", left = { type = "stage", path = "$.outputs.verdict" }, right = { type = "literal", value = "confirmed" } }
+params = { fix_summary = { type = "output", stage = "fix", name = "summary" }, red = { type = "output", stage = "gate-red", name = "summary" }, green = { type = "output", stage = "gate-green", name = "summary" } }
+
+[[transitions]]
+id = "retry-fix"
+type = "conditional"
+from = "gate-green"
+to = "fix"
+max_iterations = 2
+when = { op = "all", conditions = [
+  { op = "eq", left = { type = "stage", path = "$.outputs.verdict" }, right = { type = "literal", value = "rejected" } },
+  { op = "falsy", operand = { type = "transition", id = "retry-fix", path = "$.iterations.exhausted" } },
+] }
+params = { bug_report = { type = "input", name = "bug_report" }, test_file = { type = "output", stage = "gate-red", name = "test_file" }, feedback = { type = "output", stage = "gate-green", name = "feedback" } }
+
+[[transitions]]
+id = "fix-exhausted"
+type = "conditional"
+from = "gate-green"
+to = "fail"
+when = { op = "all", conditions = [
+  { op = "eq", left = { type = "stage", path = "$.outputs.verdict" }, right = { type = "literal", value = "rejected" } },
+  { op = "truthy", operand = { type = "transition", id = "retry-fix", path = "$.iterations.exhausted" } },
+] }
+
+[[transitions]]
+id = "published"
+type = "conditional"
+from = "publish"
+to = "done"
+when = { op = "eq", left = { type = "stage", path = "$.status" }, right = { type = "literal", value = "succeeded" } }
