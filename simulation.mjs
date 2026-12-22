@@ -113,7 +113,9 @@ function context(g, p) {
     if (["Cable", "Belt", "Bridge"].includes(p.load))
       return ["route", i, (p.routing ? "Finish " : "Start ") + p.load];
     if (["Reject", "Switch"].includes(p.load))
-      return ["rule", i, "Set " + p.load];
+      return t.belt == null
+        ? ["wait", i, "Need belt underfoot"]
+        : ["rule", i, "Set " + p.load];
     let n = next(i, p.dir);
     return free(g, n)
       ? ["place", n, "Place " + p.load]
