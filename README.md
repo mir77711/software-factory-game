@@ -21,3 +21,4 @@ Install an Agent pad off the belt path. A local Server or Cloud agent compute pr
 Repeat upgrades add compute. The fourth release triggers a breach. Toggle orange cable tiles off to isolate links, break belts and hold action facing infected stations. Take dirty cargo to DB and press take to discard. Ship Patch tickets to stop bug losses. Zero users forces a new product. The prototype preserves skills across pivots and resets the floor.
 
 Rooms pause when empty. Saves live on the server. Local seats use join order for XP. This is a trusted playtest server without accounts or public hosting.
+Islo GitHub access verified from Machine gen-hackaton-machine-1 in Factory Gen Hackaton.
