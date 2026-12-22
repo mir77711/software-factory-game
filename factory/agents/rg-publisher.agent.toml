@@ -1,6 +1,6 @@
 # Pushes the verified branch and opens the pull request.
 name = "rg-publisher"
-machine = "game-dev"
+machine = "gen-hackaton-machine-1"
 type = "prompt"
 harness = "codex"
 model = "openai/gpt-6-sol"

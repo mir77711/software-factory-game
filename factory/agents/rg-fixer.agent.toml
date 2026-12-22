@@ -1,6 +1,6 @@
 # Fixes the code until the confirmed failing test passes.
 name = "rg-fixer"
-machine = "game-dev"
+machine = "gen-hackaton-machine-1"
 type = "prompt"
 harness = "codex"
 model = "openai/gpt-6-sol"

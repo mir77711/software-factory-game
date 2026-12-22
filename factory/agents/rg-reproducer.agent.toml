@@ -1,6 +1,6 @@
 # Turns a plain-language bug report into one failing test.
 name = "rg-reproducer"
-machine = "game-dev"
+machine = "gen-hackaton-machine-1"
 type = "prompt"
 harness = "codex"
 model = "openai/gpt-6-sol"

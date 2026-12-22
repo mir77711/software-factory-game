@@ -16,5 +16,5 @@ Limits: all stages share one sandbox, so the gate is protected by git checks, no
 by isolation. A test can be valid and still miss part of the report, so a person
 reviews and merges the PR.
 
-Setup: Machine `game-dev`, then `agents/*.agent.toml`, then `red-green.line.toml`.
+Setup: Machine `gen-hackaton-machine-1`, then `agents/*.agent.toml`, then `red-green.line.toml`.
 Run it with the text of `bug-report.md` as `bug_report`.

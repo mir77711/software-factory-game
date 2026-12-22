@@ -1,6 +1,6 @@
 # Deterministic red gate: no model, only git and node --test.
 name = "rg-gate-red"
-machine = "game-dev"
+machine = "gen-hackaton-machine-1"
 type = "script"
 commands = [
   '''cd "$(dirname "$(find / -name GAME_SPEC.md -not -path '*/node_modules/*' -not -path '/proc/*' -not -path '/tmp/*' 2>/dev/null | head -n 1)")" && git fetch -q origin main && git show origin/main:factory/run-gate.sh | sh -s red''',
